@@ -57,7 +57,8 @@ It sends nothing and asks nobody. About 930,000 packets take 0.7 seconds.
 
 **With real tunnels, on every push.** [`record_tunnels.sh`](scripts/record_tunnels.sh) builds
 two separated networks on one machine and runs real tools between them. 60,000 random bytes
-really go through each, and the traffic is recorded:
+really go through every iodine and dns2tcp tunnel that is not idle, and the traffic is
+recorded:
 
 | | |
 |---|---|
@@ -65,7 +66,7 @@ really go through each, and the traffic is recorded:
 | iodine, download only | found |
 | iodine, open but idle | reported as suspicious |
 | [dns2tcp](https://github.com/alex-sector/dns2tcp) with TXT and KEY records | 2 of 2 found |
-| eight lines of shell that put a file into names | found |
+| a few lines of shell that put 3,000 bytes into names | found |
 
 **With traffic that must stay silent:**
 
