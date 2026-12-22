@@ -1,0 +1,16 @@
+[package]
+name = "burrow"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.74"
+description = "Finds data hidden in DNS lookups in a network capture"
+license = "MIT"
+repository = "https://github.com/cagri-yalcin/burrow"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+strip = true
+lto = true
+overflow-checks = true

@@ -1,0 +1,69 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v5
+      - run: cargo test --release
+      - if: runner.os == 'Linux'
+        run: cargo fmt --check && cargo clippy --all-targets -- -D warnings
+
+  live:
+    name: real tunnels, real lookups
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - run: cargo build --release
+      - run: |
+          sudo apt-get update -q >/dev/null
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -qy iodine dns2tcp tcpdump tshark dnsmasq-base dnsutils >/dev/null
+          sudo modprobe tun || true
+      - name: Every tunnel is found
+        run: |
+          sudo scripts/record_tunnels.sh /tmp/tunnels
+          sudo chmod -R a+r /tmp/tunnels; missed=0
+          for f in /tmp/tunnels/*.pcap; do
+            line=$(target/release/burrow --all "$f" | grep -E '^(TUNNEL|SUSPICIOUS|ordinary)' | head -1)
+            echo "$(basename "$f" .pcap): ${line:-NOTHING}"
+            if [[ $f == *idle* ]]; then [[ $line == SUSPICIOUS* ]] || missed=1; else [[ $line == TUNNEL* ]] || missed=1; fi
+          done
+          exit $missed
+      - name: Real lookups of 228 sites raise no alarm
+        run: |
+          sudo scripts/record_real_lookups.sh /tmp/real.pcap; sudo chmod a+r /tmp/real.pcap
+          target/release/burrow --all /tmp/real.pcap | tail -60
+          target/release/burrow --fail-on 50 /tmp/real.pcap
+      - name: An invented office raises no alarm
+        run: |
+          for seed in 1 2 3 4 5; do
+            python3 scripts/make_ordinary.py /tmp/office$seed.pcap --clients 80 --seed $seed
+            target/release/burrow --fail-on 50 /tmp/office$seed.pcap | tail -1
+          done
+      - name: Same numbers as tshark
+        run: python3 scripts/compare_with_tshark.py target/release/burrow /tmp/tunnels/*.pcap /tmp/real.pcap /tmp/office1.pcap
+
+  secrets:
+    name: no secrets in history (LeakHound)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: cagri-yalcin/leakhound@v0.1.0
+        with:
+          history: "true"
